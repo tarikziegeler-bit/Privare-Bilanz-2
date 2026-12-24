@@ -1,0 +1,4 @@
+<resources>
+    <item name="start" type="id" />
+    <item name="again" type="id" />
+</resources>

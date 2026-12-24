@@ -1,0 +1,9 @@
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+    plugins { id 'com.android.application' version '8.10.1' }
+}
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = 'AutoKlang'
+include ':core'
+// Der Messkern laesst sich auch ohne Android-SDK testen: ./gradlew :core:test -PcoreOnly
+if (!startParameter.projectProperties.containsKey('coreOnly')) include ':app'

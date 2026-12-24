@@ -1,0 +1,37 @@
+plugins { id 'com.android.application' }
+
+def keyFile = rootProject.file('keystore.properties')
+def key = new Properties()
+if (keyFile.exists()) keyFile.withInputStream { key.load(it) }
+
+android {
+    namespace 'de.autoklang.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'de.autoklang.app'
+        minSdk 26
+        targetSdk 35
+        versionCode 1
+        versionName '1.0'
+        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
+    }
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile rootProject.file(key['storeFile'])
+            storePassword key['storePassword']
+            keyAlias key['keyAlias']
+            keyPassword key['keyPassword']
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keyFile.exists()) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    dependenciesInfo { includeInApk = false }
+    lint { abortOnError = true; disable 'HardcodedText', 'SetTextI18n' }
+}
+
+dependencies { implementation project(':core') }

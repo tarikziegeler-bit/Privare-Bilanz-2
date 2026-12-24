@@ -53,13 +53,13 @@ final class CurveView extends View {
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setStrokeWidth(dp);
         paint.setPathEffect(null);
-        String[] names = {"100", "1k", "5k"};
+        String[] names = {"100 Hz", "1 kHz", "5 kHz"};
         double[] at = {100, 1000, 5000};
         for (int i = 0; i < at.length; i++) {
             paint.setColor(Ui.LINE);
             c.drawLine(x(at[i]), 0, x(at[i]), getHeight() - 18 * dp, paint);
             paint.setColor(Ui.MUTED);
-            c.drawText(names[i] + " Hz", x(at[i]), getHeight() - 4 * dp, paint);
+            c.drawText(names[i], x(at[i]), getHeight() - 4 * dp, paint);
         }
         line(c, target, Ui.MUTED, 2, true);
         line(c, measured, Ui.WARN, 2, false);

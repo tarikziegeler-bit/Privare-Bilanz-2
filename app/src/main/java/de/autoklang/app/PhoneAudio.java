@@ -117,22 +117,25 @@ final class PhoneAudio implements MeasurementRunner.AudioIo, AutoCloseable {
 
     private void playLoop() {
         float[] pink = TestSignal.pinkPeriod();
-        short[] block = new short[2 * 1024];
+        byte[] block = new byte[4 * 1024]; // 16 Bit stereo, Little Endian
         int pos = 0;
         float left = 0, right = 0, start = 0;
         while (!closed) {
             MeasurementRunner.Output o = output;
             boolean l = o == MeasurementRunner.Output.BOTH || o == MeasurementRunner.Output.LEFT;
             boolean r = o == MeasurementRunner.Output.BOTH || o == MeasurementRunner.Output.RIGHT;
-            for (int i = 0; i < block.length; i += 2) {
+            for (int i = 0; i < block.length; i += 4) {
                 // Kanaele weich umschalten; beim allerersten Einsatz 1,5 s einblenden, damit niemand erschrickt
                 left += (l ? 1 : 0) > left ? Math.min(1f / 2400, 1 - left) : -Math.min(1f / 2400, left - (l ? 1 : 0));
                 right += (r ? 1 : 0) > right ? Math.min(1f / 2400, 1 - right) : -Math.min(1f / 2400, right - (r ? 1 : 0));
                 if (l || r) start = Math.min(1, start + 1f / (RATE * 1.5f));
                 float s = pink[pos] * start * 32767;
                 pos = pos + 1 == pink.length ? 0 : pos + 1;
-                block[i] = (short) (s * left);
-                block[i + 1] = (short) (s * right);
+                int a = (int) (s * left), b = (int) (s * right);
+                block[i] = (byte) a;
+                block[i + 1] = (byte) (a >> 8);
+                block[i + 2] = (byte) b;
+                block[i + 3] = (byte) (b >> 8);
             }
             if (track.write(block, 0, block.length) < 0) return;
         }

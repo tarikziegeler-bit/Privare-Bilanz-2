@@ -13,7 +13,6 @@ android {
         targetSdk 35
         versionCode 1
         versionName '1.0'
-        testInstrumentationRunner 'android.test.InstrumentationTestRunner'
     }
     signingConfigs {
         if (keyFile.exists()) release {
@@ -31,7 +30,17 @@ android {
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     dependenciesInfo { includeInApk = false }
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            all { maxHeapSize = '3g'; testLogging { events 'passed', 'failed'; exceptionFormat 'full' } }
+        }
+    }
     lint { abortOnError = true; disable 'HardcodedText', 'SetTextI18n' }
 }
 
-dependencies { implementation project(':core') }
+dependencies {
+    implementation project(':core')
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}

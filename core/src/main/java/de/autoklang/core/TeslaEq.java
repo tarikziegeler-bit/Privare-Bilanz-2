@@ -1,5 +1,7 @@
 package de.autoklang.core;
 
+import java.util.stream.IntStream;
+
 /** Der Tesla-Equalizer: fuenf Regler in dB, von -8 bis +8 in Schritten von 0,5. */
 public final class TeslaEq {
     public static final int BANDS = 5;
@@ -38,16 +40,19 @@ public final class TeslaEq {
      * fast immer die lautere.
      */
     public static float[][] render(short[] loop, double[] a, double[] b) {
-        float[][] out = {filter(loop, a), filter(loop, b)};
-        double[] gain = new double[2];
-        double over = 1;
-        for (int v = 0; v < 2; v++) {
+        double[][] db = {a, b};
+        float[][] out = new float[2][];
+        double[] gain = new double[2], peak = new double[2];
+        IntStream.range(0, 2).parallel().forEach(v -> {
+            out[v] = filter(loop, db[v]);
             gain[v] = Math.pow(10, (TARGET_DB - loudness(out[v])) / 20);
-            double peak = 0;
-            for (float x : out[v]) peak = Math.max(peak, Math.abs(x));
-            over = Math.max(over, peak * gain[v] / PEAK);
+            for (float x : out[v]) peak[v] = Math.max(peak[v], Math.abs(x));
+        });
+        double over = Math.max(1, Math.max(peak[0] * gain[0], peak[1] * gain[1]) / PEAK);
+        for (int v = 0; v < 2; v++) {
+            float g = (float) (gain[v] / over);
+            for (int i = 0; i < out[v].length; i++) out[v][i] *= g;
         }
-        for (int v = 0; v < 2; v++) for (int i = 0; i < out[v].length; i++) out[v][i] *= gain[v] / over;
         return out;
     }
 

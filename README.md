@@ -12,7 +12,7 @@ Läuft ab Android 8, ohne Internet, Konto oder Anlernphase. Tonaufnahmen werden 
 ## Benutzen
 
 1. Handy mit dem Auto verbinden (Bluetooth, Kabel oder Android Auto). Motor und Lüftung aus, Fenster zu.
-2. In der App eintragen, welche Regler das Radio hat und wie weit sie gehen (z. B. −6 bis +6).
+2. Tesla ist voreingestellt und zeigt die Werte in dB wie im Auto. Bei anderen Autos in der App eintragen, welche Regler das Radio hat und wie weit sie gehen (z. B. −6 bis +6).
 3. Im Radio alle Regler auf 0, Loudness und Raumklang aus. Klangeffekte am Handy aus.
 4. Handy auf Kopfhöhe an den Fahrersitz, Mikrofon frei. „Messung starten“ und den Anweisungen folgen.
 5. Angezeigte Werte am Radio einstellen. Freiwillig: nachmessen, dann bessert die App nach.

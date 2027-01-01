@@ -11,8 +11,10 @@ import org.json.JSONObject;
 
 /** Einstellungen und letztes Ergebnis. Tonaufnahmen werden nie gespeichert. */
 final class Store {
-    /** 2, 3, 5, 7, 10, 13 oder 0 fuer eigene Frequenzen. */
-    int bands = 3;
+    static final int TESLA = -1;
+
+    /** TESLA, 2, 3, 5, 7, 10, 13 oder 0 fuer eigene Frequenzen. */
+    int bands = TESLA;
     int maxStep = 6;
     double[] custom = {60, 250, 1000, 4000, 12000};
     Target target = Target.BALANCED;
@@ -28,6 +30,8 @@ final class Store {
         if (s == null) return;
         try {
             JSONObject o = new JSONObject(s);
+            // Bis 1.1 gab es kein Tesla-Profil
+            if (o.optInt("version") < 2) return;
             bands = o.getInt("bands");
             maxStep = o.getInt("maxStep");
             custom = doubles(o.getJSONArray("custom"));
@@ -46,17 +50,19 @@ final class Store {
             }
         } catch (JSONException | IllegalArgumentException e) {
             prefs.edit().clear().apply();
-            bands = 3; maxStep = 6; dbPerStep = 0; measurement = null; applied = null; target = Target.BALANCED;
+            bands = TESLA; maxStep = 6; dbPerStep = 0; measurement = null; applied = null; target = Target.BALANCED;
             custom = new double[] {60, 250, 1000, 4000, 12000};
         }
     }
 
     EqProfile profile() {
-        EqProfile p = bands == 0
+        EqProfile p = bands == TESLA ? EqProfile.tesla() : bands == 0
                 ? new EqProfile(custom, maxStep, EqProfile.defaultDbPerStep(maxStep), false)
                 : EqProfile.preset(bands, maxStep);
         return dbPerStep > 0 ? p.withDbPerStep(dbPerStep) : p;
     }
+
+    boolean tesla() { return bands == TESLA; }
 
     /** Anderes Radio: altes Ergebnis passt nicht mehr. */
     void equalizerChanged() {
@@ -68,7 +74,7 @@ final class Store {
 
     void save() {
         try {
-            JSONObject o = new JSONObject().put("bands", bands).put("maxStep", maxStep).put("custom", array(custom))
+            JSONObject o = new JSONObject().put("version", 2).put("bands", bands).put("maxStep", maxStep).put("custom", array(custom))
                     .put("target", target.name()).put("dbPerStep", dbPerStep);
             if (measurement != null) {
                 double[] a = new double[applied.length];

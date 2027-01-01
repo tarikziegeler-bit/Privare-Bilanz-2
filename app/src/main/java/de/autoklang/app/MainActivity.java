@@ -41,7 +41,7 @@ import java.util.Arrays;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    private static final int[] BAND_CHOICES = {2, 3, 5, 7, 10, 13, 0};
+    private static final int[] BAND_CHOICES = {Store.TESLA, 2, 3, 5, 7, 10, 13, 0};
     private static final int[] RANGE_CHOICES = {3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 20};
 
     private enum Screen { HOME, MEASURING, RESULT }
@@ -143,15 +143,21 @@ public final class MainActivity extends Activity {
         LinearLayout eq = ui.card(l);
         ui.title(eq, "Dein Autoradio", 18, 0);
         ui.row(eq, "Regler", bandsLabel(store.bands), this::chooseBands);
-        ui.row(eq, "Bereich", "−" + store.maxStep + " bis +" + store.maxStep, this::chooseRange);
+        if (!store.tesla()) ui.row(eq, "Bereich", "−" + store.maxStep + " bis +" + store.maxStep, this::chooseRange);
         ui.row(eq, "Klang", store.target.label, () -> chooseTarget(this::showHome));
-        ui.text(eq, "Regler und Bereich findest du im Klangmenü des Radios.", 14, Ui.MUTED, 4);
+        ui.text(eq, store.tesla() ? "Die Werte erscheinen in dB, genau wie auf deinem Tesla-Bildschirm."
+                : "Regler und Bereich findest du im Klangmenü des Radios.", 14, Ui.MUTED, 4);
 
         LinearLayout prep = ui.card(l);
         ui.title(prep, "Vor der Messung", 18, 0);
         outputRow = ui.row(prep, "Ton läuft über", "", this::openBluetooth);
         showOutput();
-        ui.text(prep, "1.  Motor und Lüftung aus, Fenster und Türen zu.\n"
+        ui.text(prep, store.tesla() ? "1.  Klimaanlage aus, Fenster und Türen zu.\n"
+                + "2.  Im Tesla unter Klang alle Regler auf 0, mit dem Pfeil ↺ rechts daneben. Eigene Werte vorher notieren.\n"
+                + "3.  „Authentisches Klangumfeld“ auf Aus (nicht Auto), Balance in die Mitte.\n"
+                + "4.  Klangeffekte am Handy (Dolby, Mi Sound) aus.\n"
+                + "5.  Handy an die Kopfstütze vom Fahrersitz klemmen, Mikrofon (untere Kante) frei. Dann nicht mehr bewegen."
+                : "1.  Motor und Lüftung aus, Fenster und Türen zu.\n"
                 + "2.  Alle Equalizer-Regler im Radio auf 0. Loudness und Raumklang aus, Balance und Fader mittig.\n"
                 + "3.  Klangeffekte am Handy (Dolby, Mi Sound) aus.\n"
                 + "4.  Handy auf Kopfhöhe an den Fahrersitz legen oder klemmen, Mikrofon (untere Kante) frei. "
@@ -164,7 +170,7 @@ public final class MainActivity extends Activity {
     }
 
     private static String bandsLabel(int n) {
-        return n == 0 ? "Eigene Frequenzen" : n == 2 ? "Bass, Höhen" : n == 3 ? "Bass, Mitten, Höhen" : n + " Regler";
+        return n == Store.TESLA ? "Tesla" : n == 0 ? "Eigene Frequenzen" : n == 2 ? "Bass, Höhen" : n == 3 ? "Bass, Mitten, Höhen" : n + " Regler";
     }
 
     private void showOutput() {
@@ -459,14 +465,18 @@ public final class MainActivity extends Activity {
         for (int v : store.applied) checked |= v != 0;
 
         LinearLayout l = page(Screen.RESULT);
-        ui.title(l, done ? "Passt so" : "Stell dein Radio so ein", 26, 0);
+        ui.title(l, done ? "Passt so" : store.tesla() ? "So stellst du deinen Tesla ein" : "Stell dein Radio so ein", 26, 0);
         ui.text(l, done ? (checked ? "Mehr holt dieser Equalizer nicht heraus. Lass die Regler so stehen."
                 : "Der Klang ist schon nah am Ziel. Lass alle Regler auf 0.")
+                : store.tesla() ? "Zieh die Regler im Tesla unter Klang auf genau diese Werte."
                 : "Übertrag diese Werte in das Klangmenü deines Radios.", 16, Ui.MUTED, 4);
 
         LinearLayout c = ui.card(l);
-        ui.add(c, new EqView(this, s.steps, names, eq.maxStep), 4);
-        for (int i = 0; i < names.length; i++) {
+        if (store.tesla()) {
+            c.setBackground(ui.round(TeslaEqView.CARD, 16));
+            ui.add(c, new TeslaEqView(this, s.steps, eq.maxStep), 4);
+        } else ui.add(c, new EqView(this, s.steps, names, eq.maxStep), 4);
+        for (int i = 0; i < names.length && !store.tesla(); i++) {
             double f = eq.freqs[i];
             String part = f <= 250 ? "Bass" : f < 3000 ? "Mitten" : "Höhen";
             ui.row(c, eq.tone ? names[i] : names[i].replace("k", " k") + (f < 1000 ? " Hz" : "Hz") + "  ·  " + part,
@@ -476,7 +486,7 @@ public final class MainActivity extends Activity {
         LinearLayout notes = ui.card(l);
         ui.row(notes, "Klang", store.target.label, () -> chooseTarget(this::showResult));
         if (Math.abs(store.measurement.balanceDb) >= 3)
-            ui.text(notes, String.format(Locale.GERMANY, "%s ist am Handy %.0f dB lauter. Stell die Balance 1 bis 2 Stufen "
+            ui.text(notes, String.format(Locale.GERMANY, "%s ist am Handy %.0f dB lauter. Stell die Balance etwas "
                     + "nach %s, wenn du am Messplatz sitzt.", store.measurement.balanceDb > 0 ? "Links" : "Rechts",
                     Math.abs(store.measurement.balanceDb), store.measurement.balanceDb > 0 ? "rechts" : "links"), 15, Ui.TEXT, 4);
         if (store.measurement.noisy())

@@ -33,6 +33,18 @@ public final class EqProfile {
         return new EqProfile(f, maxStep, defaultDbPerStep(maxStep), bands <= 3);
     }
 
+    /** Tesla: fuenf Regler in echten dB, 0,5-dB-Schritte, -8 bis +8 dB. */
+    public static final double TESLA_DB_PER_STEP = 0.5;
+
+    /**
+     * Mittenfrequenzen aus einer Messung am Model 3 (2025) mit kalibriertem Mikrofon: Die Regler wirken auf
+     * 26-94, 94-354, 354-1330, 1330-5560 und 5560-16500 Hz; hier steht jeweils die geometrische Mitte.
+     * teslamotorsclub.com/tmc/threads/2024-tesla-model3-long-range-sound-system-measurement.328826
+     */
+    public static EqProfile tesla() {
+        return new EqProfile(new double[] {50, 180, 690, 2700, 9600}, 16, TESLA_DB_PER_STEP, false);
+    }
+
     /** Vollausschlag liegt bei Autoradios fast immer um 12 dB; die Nachmessung bestimmt den echten Wert. */
     public static double defaultDbPerStep(int maxStep) {
         return Math.max(0.5, Math.min(2, 12.0 / maxStep));

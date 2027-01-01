@@ -83,7 +83,7 @@ public final class EqOptimizer {
             yy += w[b] * (y[b] - my) * (y[b] - my);
         }
         if (xx / sw < 0.5 || yy / sw < 0.5 || xy <= 0 || xy * xy / (xx * yy) < 0.6) return eq.dbPerStep;
-        return Math.max(0.4, Math.min(3, xy / xx));
+        return Math.max(Math.max(0.25, eq.dbPerStep / 2), Math.min(Math.min(3, eq.dbPerStep * 2), xy / xx));
     }
 
     private static double[] weights(Measurement m, Target target) {

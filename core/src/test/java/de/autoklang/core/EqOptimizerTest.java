@@ -32,6 +32,19 @@ public class EqOptimizerTest {
         }
     }
 
+    @Test public void teslaStaysInRangeAndHitsTheRightSlider() {
+        EqProfile eq = EqProfile.tesla();
+        Target t = Target.BALANCED;
+        assertArrayEquals(new int[5], EqOptimizer.suggest(of(t::at), t, eq, new int[5]).steps);
+        for (int i = 0; i < 5; i++) {
+            final int k = i;
+            int[] s = EqOptimizer.suggest(of(f -> t.at(f) + 5 * eq.shape(k, f)), t, eq, new int[5]).steps;
+            for (int j = 0; j < 5; j++) if (j != i) assertTrue(i + ": " + Arrays.toString(s), s[i] < s[j] - 3);
+        }
+        for (int s : EqOptimizer.suggest(of(f -> f < 1000 ? 30 : -30), t, eq, new int[5]).steps)
+            assertTrue(s >= -16 && s <= 12);
+    }
+
     @Test public void limitsAreRespected() {
         for (int max : new int[] {3, 5, 7, 12, 20})
             for (int n : new int[] {3, 7, 13}) {
@@ -85,10 +98,11 @@ public class EqOptimizerTest {
     private static double[] tune(int i) throws Exception {
         int[] kinds = {3, 5, 7, 10, 13}, ranges = {5, 6, 7, 9, 10, 12, 14};
         CarSimulator car = new CarSimulator(1000 + i);
-        int n = kinds[i % kinds.length];
-        EqProfile eq = EqProfile.preset(n, ranges[i % ranges.length]);
+        boolean tesla = i % 4 == 3;
+        EqProfile eq = tesla ? EqProfile.tesla() : EqProfile.preset(kinds[i % kinds.length], ranges[i % ranges.length]);
+        int n = eq.freqs.length;
         car.eq = eq;
-        car.trueDbPerStep = eq.dbPerStep * (0.6 + 0.8 * car.rnd.nextDouble());
+        car.trueDbPerStep = eq.dbPerStep * (tesla ? 0.9 + 0.2 * car.rnd.nextDouble() : 0.6 + 0.8 * car.rnd.nextDouble());
         car.qFactor = 0.75 + 0.6 * car.rnd.nextDouble();
         Target t = Target.values()[i % 3];
         int[] s0 = new int[n];

@@ -115,6 +115,13 @@ public class AppTest {
         if (RuntimeEnvironment.getApiLevel() >= 33) shadowOf(m).setAudioDevicesForAttributes(PhoneAudio.ATTRIBUTES, com.google.common.collect.ImmutableList.of(d));
     }
 
+    /** Anderes Radio als den voreingestellten Tesla waehlen. */
+    private void threeBands() {
+        Store s = new Store(app);
+        s.bands = 3;
+        s.equalizerChanged();
+    }
+
     private void launch() {
         controller = Robolectric.buildActivity(MainActivity.class).setup();
         activity = controller.get();
@@ -181,6 +188,7 @@ public class AppTest {
     @Test public void boomyCarGetsLessBassAndRemeasureWorks() throws Exception {
         connect(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP);
         car.bass = 5;
+        threeBands();
         launch();
         screenshot("1-start");
         tap("Messung starten");
@@ -232,11 +240,37 @@ public class AppTest {
         connect(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP);
         car.bass = 5;
         car.fadesIn = true;
+        threeBands();
         launch();
         tap("Messung starten");
         waitWhileMeasuring();
         assertNull(dialog());
         assertTrue(all(), all().contains("Bass −"));
+    }
+
+    @Test public void teslaShowsValuesLikeTheCar() throws Exception {
+        connect(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP);
+        // Update von 1.1 mit gespeichertem altem Ergebnis landet beim Tesla-Profil
+        app.getSharedPreferences("autoklang", Context.MODE_PRIVATE).edit().putString("state",
+                "{\"bands\":5,\"maxStep\":9,\"custom\":[100],\"target\":\"BALANCED\",\"dbPerStep\":0}").commit();
+        car.bass = 5;
+        launch();
+        assertTrue(all(), all().contains("Authentisches Klangumfeld"));
+        assertFalse(all().contains("Bereich\n"));
+        screenshot("6-tesla-start");
+        tap("Messung starten");
+        waitWhileMeasuring();
+        assertNull(dialog());
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("rechts: (-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+), (-?[\\d.]+) dB").matcher(all());
+        assertTrue(all(), m.find());
+        assertTrue(m.group(), Double.parseDouble(m.group(1)) <= -2);
+        for (int i = 1; i <= 5; i++) assertEquals(0, Math.abs(Double.parseDouble(m.group(i))) % 0.5, 1e-9);
+        screenshot("7-tesla-ergebnis");
+        car.bass = 1.5;
+        tap("Eingestellt, jetzt nachmessen");
+        waitWhileMeasuring();
+        assertNull(dialog());
+        assertTrue(all().contains("rechts: "));
     }
 
     @Test public void silentCarIsExplained() throws Exception {
@@ -276,9 +310,9 @@ public class AppTest {
     }
 
     @Test public void brokenStorageDoesNotCrash() {
-        app.getSharedPreferences("autoklang", Context.MODE_PRIVATE).edit().putString("state", "{\"bands\":99}").commit();
+        app.getSharedPreferences("autoklang", Context.MODE_PRIVATE).edit().putString("state", "{\"version\":2,\"bands\":99}").commit();
         connect(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP);
         launch();
-        assertTrue(all().contains("Bass, Mitten, Höhen"));
+        assertTrue(all().contains("Tesla"));
     }
 }

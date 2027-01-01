@@ -90,25 +90,48 @@ public class MeasurementTest {
         expect(MeasurementException.Reason.TOO_QUIET, c);
     }
 
-    @Test public void rejectsNoiseSuppression() throws Exception {
-        for (int seed = 0; seed < 6; seed++) {
-            CarSimulator c = new CarSimulator(seed);
-            c.fault = CarSimulator.Fault.NOISE_SUPPRESSION;
-            expect(MeasurementException.Reason.MIC_PROCESSED, c);
+    /** Fehlalarm aus dem ersten Praxistest: nichts verstellt, trotzdem "Lautstaerke geaendert". */
+    @Test public void levelChangesDoNotMatter() throws Exception {
+        for (CarSimulator.Fault fault : new CarSimulator.Fault[] {CarSimulator.Fault.RADIO_FADES_IN,
+                CarSimulator.Fault.MIC_AGC, CarSimulator.Fault.DROPOUTS, CarSimulator.Fault.NOISE_SUPPRESSION}) {
+            for (int seed = 2; seed < 5; seed++) check(seed, fault, 28);
         }
+        for (int second = 12; second <= 40; second += 2) check(2, CarSimulator.Fault.VOLUME_JUMP, second);
     }
 
-    @Test public void rejectsVolumeChange() throws Exception {
-        // Zu verschiedenen Zeitpunkten waehrend der Messung leiser gedreht
-        for (int second = 15; second <= 37; second++) {
+    private final java.util.Map<Integer, Measurement> clean = new java.util.HashMap<>();
+
+    private void check(int seed, CarSimulator.Fault fault, int second) throws Exception {
+        if (!clean.containsKey(seed)) clean.put(seed, measure(new CarSimulator(seed)));
+        CarSimulator c = new CarSimulator(seed);
+        c.fault = fault;
+        c.jumpAt = second;
+        String name = fault + " Auto " + seed + " Sekunde " + second;
+        Measurement m;
+        try { m = measure(c); } catch (MeasurementException e) { throw new AssertionError(name + ": " + e.reason, e); }
+        double sq = 0, w = 0;
+        for (int b = 0; b < Bands.COUNT; b++) if (Bands.in(b, 50, 10000) && m.confidence[b] > 0.5) {
+            sq += Math.pow(m.response[b] - clean.get(seed).response[b], 2);
+            w++;
+        }
+        assertTrue(name + ": " + Math.sqrt(sq / w) + " dB", Math.sqrt(sq / w) < 1);
+    }
+
+    @Test public void soundIsNeverPausedDuringMeasurement() throws Exception {
+        CarSimulator c = new CarSimulator(1);
+        measure(c);
+        // Stille nur vor dem ersten und nach dem letzten Ton
+        int first = c.played.indexOf(MeasurementRunner.Output.BOTH);
+        int last = c.played.lastIndexOf(MeasurementRunner.Output.BOTH);
+        assertFalse(c.played.toString(), c.played.subList(first, last).contains(MeasurementRunner.Output.SILENCE));
+    }
+
+    @Test public void rejectsEqualizerChange() throws Exception {
+        for (int second : new int[] {20, 27, 33}) {
             CarSimulator c = new CarSimulator(2);
-            c.userTurnsUp = false;
-            c.fault = CarSimulator.Fault.VOLUME_JUMP;
+            c.fault = CarSimulator.Fault.EQ_CHANGED;
             c.jumpAt = second;
-            try { measure(c); fail("Sekunde " + second); } catch (MeasurementException e) {
-                assertTrue(second + " " + e.reason, e.reason == MeasurementException.Reason.UNSTABLE
-                        || e.reason == MeasurementException.Reason.MIC_PROCESSED);
-            }
+            expect(MeasurementException.Reason.UNSTABLE, c);
         }
     }
 

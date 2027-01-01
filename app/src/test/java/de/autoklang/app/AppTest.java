@@ -49,7 +49,9 @@ public class AppTest {
         final Random rnd = new Random(1);
         volatile double volume = 0.4, bass;
         volatile boolean mute, dead;
-        double low;
+        double low, fade = 1;
+        boolean fadesIn;
+        int quiet;
         short[] block;
         int pos;
 
@@ -69,6 +71,12 @@ public class AppTest {
                 }
                 double x = mute ? 0 : (block[pos] + block[pos + 1]) / 2.0 * volume;
                 pos += 2;
+                if (fadesIn) {
+                    quiet = x == 0 ? quiet + 1 : 0;
+                    if (quiet > 40000) fade = 0.4;
+                    fade += (1 - fade) / 400000;
+                    x *= fade;
+                }
                 low += (x - low) * 0.02; // Tiefpass bei ca. 150 Hz: droehnender Bass
                 x += low * bass + rnd.nextGaussian() * 8;
                 out[offset + i] = (short) Math.max(-32768, Math.min(32767, Math.round(x)));
@@ -218,6 +226,17 @@ public class AppTest {
             assertTrue(all().contains("Klang im Auto"));
             screenshot("5-regler" + n);
         }
+    }
+
+    @Test public void radioThatFadesInGivesNoFalseAlarm() throws Exception {
+        connect(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP);
+        car.bass = 5;
+        car.fadesIn = true;
+        launch();
+        tap("Messung starten");
+        waitWhileMeasuring();
+        assertNull(dialog());
+        assertTrue(all(), all().contains("Bass −"));
     }
 
     @Test public void silentCarIsExplained() throws Exception {

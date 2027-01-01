@@ -351,10 +351,11 @@ public final class MainActivity extends Activity {
             case TOO_QUIET: return "Das Testsignal kam nicht laut genug an. Prüfe, ob das Radio auf Bluetooth "
                     + "oder Android Auto steht, und dreh lauter.";
             case CLIPPED: return "Es war zu laut für das Mikrofon. Dreh etwas leiser und miss erneut.";
-            case UNSTABLE: return "Die Lautstärke hat sich während der Messung geändert. "
-                    + "Ändere nichts, sobald die Messung läuft, und lass das Handy liegen.";
-            case MIC_PROCESSED: return "Der Pegel ist nach dem Einsetzen des Tons abgefallen. Entweder wurde leiser "
-                    + "gedreht oder das Handy filtert das Mikrofon. Schließe andere Apps mit Mikrofonzugriff und miss erneut.";
+            case UNSTABLE: return "Der Klang war am Ende anders als am Anfang. Das passiert, wenn das Handy verrutscht, "
+                    + "jemand spricht oder ein Klangeffekt im Radio nachregelt. Schalte Surround, Loudness und "
+                    + "geschwindigkeitsabhängige Lautstärke aus und miss noch einmal.";
+            case SIGNAL_LOST: return "Der Ton hatte zu viele Aussetzer. Schalte WLAN am Handy kurz aus oder nimm ein Kabel "
+                    + "und miss noch einmal.";
             default: return "Es war zu laut in der Umgebung. Such einen ruhigeren Platz und miss erneut.";
         }
     }

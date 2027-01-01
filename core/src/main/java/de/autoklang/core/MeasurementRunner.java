@@ -21,7 +21,7 @@ public final class MeasurementRunner {
     private static final int RATE = TestSignal.RATE;
     private static final int LIVE = 1 << 15;
     /** Muss laenger sein als jede Bluetooth-/Android-Auto-Verzoegerung. */
-    private static final int SETTLE = 2 * RATE;
+    private static final int SETTLE = RATE * 5 / 2;
     private static final double CLIP = 0.985;
 
     private final AudioIo io;
@@ -43,36 +43,29 @@ public final class MeasurementRunner {
         io.play(Output.BOTH);
         adjustLevel(ambient);
 
-        listener.onPhase(Phase.BOTH, 0.35);
-        io.play(Output.SILENCE);
-        io.record(SETTLE);
-        io.play(Output.BOTH);
-        float[] onset = io.record(2 * SETTLE);
-        double[] both = section(io.record(7 * RATE));
-        checkMicProcessing(onset, both);
+        // Ab hier laeuft der Ton ohne Pause durch: viele Radios schalten bei Stille stumm und blenden wieder ein.
+        listener.onPhase(Phase.BOTH, 0.3);
+        Section both = section(7, ambient);
 
         listener.onPhase(Phase.LEFT, 0.5);
         io.play(Output.LEFT);
         io.record(SETTLE);
-        double[] left = section(io.record(6 * RATE));
+        Section left = section(6, ambient);
 
         listener.onPhase(Phase.RIGHT, 0.7);
         io.play(Output.RIGHT);
         io.record(SETTLE);
-        double[] right = section(io.record(6 * RATE));
+        Section right = section(6, ambient);
 
-        // Kontrolle: Klingt der Anfang noch gleich laut? Sonst wurde zwischendurch an der Lautstaerke gedreht.
         listener.onPhase(Phase.ANALYSE, 0.9);
         io.play(Output.BOTH);
         io.record(SETTLE);
-        double[] again = section(io.record(4 * RATE));
-        if (Math.abs(Spectrum.level(again, 200, 6000) - Spectrum.level(both, 200, 6000)) > 1.5)
-            throw new MeasurementException(MeasurementException.Reason.UNSTABLE);
+        Section again = section(4, ambient);
 
         io.play(Output.SILENCE);
         io.record(SETTLE);
         double[] ambientAfter = Spectrum.median(fine.segments(io.record(3 * RATE)));
-        return analyse(ambient, ambientAfter, both, left, right);
+        return analyse(ambient, ambientAfter, both, left, right, again);
     }
 
     private void adjustLevel(double[] ambient) throws Exception {
@@ -86,7 +79,7 @@ public final class MeasurementRunner {
             boolean clipped = clipped(x);
             double coverage = coverage(p, ambient);
             boolean stable = true;
-            for (double h : history) stable &= Math.abs(h - level) < 1.5;
+            for (double h : history) stable &= Math.abs(h - level) < 2.5;
             history[i % 3] = level;
             if (clipped) ceiling = Math.min(ceiling, level);
             // Mehr als "knapp unter der Uebersteuerung" geht nicht, dann nicht weiter "lauter" verlangen.
@@ -114,27 +107,72 @@ public final class MeasurementRunner {
         return n > 3;
     }
 
-    private double[] section(float[] x) throws MeasurementException {
-        if (clipped(x)) throw new MeasurementException(MeasurementException.Reason.CLIPPED);
-        double[][] seg = fine.segments(x);
-        double mid = Spectrum.level(Spectrum.median(seg), 200, 6000);
-        int far = 0;
-        for (double[] p : seg) if (Math.abs(Spectrum.level(p, 200, 6000) - mid) > 1.5) far++;
-        // Ein kurzes Geraeusch (Hupe, Tuer) faengt der Median ab, solange es weniger als die Haelfte betrifft.
-        if (far * 2 >= seg.length) throw new MeasurementException(MeasurementException.Reason.UNSTABLE);
-        return Spectrum.median(seg);
+    /** Ein Messabschnitt: Terzleistungen beim mittleren Pegel. */
+    private static final class Section {
+        final double[] power;
+        final double level;
+
+        Section(double[] power, double level) {
+            this.power = power;
+            this.level = level;
+        }
     }
 
-    /** Rauschunterdrueckung oder Regelautomatik im Handy laesst den Pegel nach dem Einsetzen abfallen. */
-    private void checkMicProcessing(float[] onset, double[] settled) throws MeasurementException {
-        double end = Spectrum.level(settled, 200, 6000);
-        int high = 0;
-        for (double[] s : live.segments(onset)) if (Spectrum.level(s, 200, 6000) > end + 3) high++;
-        if (high >= 2) throw new MeasurementException(MeasurementException.Reason.MIC_PROCESSED);
+    /**
+     * Misst die Klangform. Der Pegel darf dabei schwanken (Radio blendet ein, Lautstaerkeregelung, Mikrofonautomatik):
+     * jeder Teilabschnitt wird auf gleichen Pegel gebracht. Gestoerte Aufnahmen werden automatisch wiederholt.
+     */
+    private Section section(int seconds, double[] ambient) throws Exception {
+        MeasurementException.Reason reason = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            float[] x = io.record(seconds * RATE);
+            if (clipped(x)) { reason = MeasurementException.Reason.CLIPPED; continue; }
+            double quiet = Spectrum.level(ambient, 200, 6000);
+            double[][] seg = fine.segments(x);
+            java.util.List<double[]> shapes = new java.util.ArrayList<>();
+            java.util.List<Double> levels = new java.util.ArrayList<>();
+            for (double[] p : seg) {
+                double level = Spectrum.level(p, 200, 6000);
+                if (level < quiet + 6) continue; // Tonaussetzer
+                double[] shape = p.clone();
+                for (int b = 0; b < shape.length; b++) shape[b] /= Math.pow(10, level / 10);
+                shapes.add(shape);
+                levels.add(level);
+            }
+            if (shapes.size() * 2 <= seg.length) { reason = MeasurementException.Reason.SIGNAL_LOST; continue; }
+            double[] typical = Spectrum.median(shapes.toArray(new double[0][]));
+            for (int i = shapes.size() - 1; i >= 0; i--)
+                if (difference(shapes.get(i), typical) > 2.5) { shapes.remove(i); levels.remove(i); }
+            if (shapes.size() * 2 <= seg.length) { reason = MeasurementException.Reason.UNSTABLE; continue; }
+            double[] power = Spectrum.median(shapes.toArray(new double[0][]));
+            java.util.Collections.sort(levels);
+            double level = levels.get(levels.size() / 2);
+            for (int b = 0; b < power.length; b++) power[b] *= Math.pow(10, level / 10);
+            return new Section(power, level);
+        }
+        throw new MeasurementException(reason);
     }
 
-    private Measurement analyse(double[] before, double[] after, double[] both, double[] left, double[] right)
+    /** Mittlerer Unterschied der Klangform in dB, unabhaengig vom Pegel. */
+    private static double difference(double[] p, double[] q) {
+        double mean = 0, sum = 0;
+        int n = 0;
+        for (int b = 0; b < p.length; b++) if (Bands.in(b, 200, 6000)) { mean += Bands.db(p[b]) - Bands.db(q[b]); n++; }
+        mean /= n;
+        for (int b = 0; b < p.length; b++) if (Bands.in(b, 200, 6000))
+            sum += Math.pow(Bands.db(p[b]) - Bands.db(q[b]) - mean, 2);
+        return Math.sqrt(sum / n);
+    }
+
+    private Measurement analyse(double[] before, double[] after, Section whole, Section l, Section r, Section again)
             throws MeasurementException {
+        // Nur eine andere Klangform ist ein Problem (Equalizer verstellt, Handy bewegt), nicht ein anderer Pegel.
+        if (difference(whole.power, again.power) > 2) throw new MeasurementException(MeasurementException.Reason.UNSTABLE);
+        double[] both = whole.power, left = l.power, right = r.power;
+        // Links und rechts einzeln auf den Pegel von "beide" bringen, falls er sich zwischendurch verschoben hat.
+        double[] pair = new double[Bands.COUNT];
+        for (int b = 0; b < Bands.COUNT; b++) pair[b] = left[b] + right[b];
+        double scale = Math.pow(10, (Spectrum.level(both, 300, 6000) - Spectrum.level(pair, 300, 6000)) / 10);
         float[] period = TestSignal.pinkPeriod(), two = java.util.Arrays.copyOf(period, 2 * period.length);
         System.arraycopy(period, 0, two, period.length, period.length);
         double[] ref = fine.bands(two, 0);
@@ -144,9 +182,9 @@ public final class MeasurementRunner {
             double noise = Math.max(before[b], after[b]);
             // Tiefbass kommt in Musik aus beiden Kanaelen gleich, darueber zaehlt die Leistungssumme:
             // sonst wuerde die Ausloeschung zwischen links und rechts als Klangfehler gewertet.
-            double sum = left[b] + right[b], f = Bands.CENTERS[b];
+            double sum = pair[b] * scale, f = Bands.CENTERS[b];
             double mix = f < 180 ? 1 : f > 220 ? 0 : 0.5;
-            double n = noise * (mix + 2 * (1 - mix)), total = mix * both[b] + (1 - mix) * sum;
+            double n = noise * (mix + 2 * scale * (1 - mix)), total = mix * both[b] + (1 - mix) * sum;
             double snr = Bands.db(total) - Bands.db(n);
             conf[b] = Math.max(0, Math.min(1, (snr - 5) / 7));
             resp[b] = Bands.db(Math.max(total - n, total * 0.1)) - Bands.db(ref[b]);
@@ -163,6 +201,9 @@ public final class MeasurementRunner {
         }
         if (weight < 3) throw new MeasurementException(MeasurementException.Reason.NOISE_CHANGED);
         for (int b = 0; b < Bands.COUNT; b++) resp[b] -= mean / weight;
-        return new Measurement(resp, conf, Spectrum.level(left, 500, 4000) - Spectrum.level(right, 500, 4000));
+        // Ohne stabilen Pegel waere ein Balance-Tipp geraten.
+        double balance = Math.abs(whole.level - again.level) > 1.5 ? 0
+                : Spectrum.level(left, 500, 4000) - Spectrum.level(right, 500, 4000);
+        return new Measurement(resp, conf, balance);
     }
 }

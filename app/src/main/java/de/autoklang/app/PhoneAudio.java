@@ -52,7 +52,6 @@ final class PhoneAudio implements MeasurementRunner.AudioIo, AutoCloseable {
             record.startRecording();
             if (record.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING)
                 throw new AudioException("Das Mikrofon wird gerade von einer anderen App benutzt.");
-            track.play();
         } catch (AudioException | RuntimeException e) {
             record.release();
             if (t != null) t.release();
@@ -111,7 +110,7 @@ final class PhoneAudio implements MeasurementRunner.AudioIo, AutoCloseable {
                         .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                         .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).build())
                 .setTransferMode(AudioTrack.MODE_STREAM)
-                .setBufferSizeInBytes(Math.max(min * 2, RATE * 4 / 5)) // mind. 200 ms
+                .setBufferSizeInBytes(Math.max(min * 2, RATE * 4 / 2)) // mind. 500 ms gegen Aussetzer
                 .build();
     }
 
@@ -119,6 +118,9 @@ final class PhoneAudio implements MeasurementRunner.AudioIo, AutoCloseable {
         float[] pink = TestSignal.pinkPeriod();
         byte[] block = new byte[4 * 1024]; // 16 Bit stereo, Little Endian
         int pos = 0;
+        // Erst fuellen, dann starten: sonst beginnt die Wiedergabe mit einem Aussetzer
+        int prefill = track.getBufferSizeInFrames() * 4 / block.length;
+        boolean playing = false;
         float left = 0, right = 0, start = 0;
         while (!closed) {
             MeasurementRunner.Output o = output;
@@ -137,7 +139,12 @@ final class PhoneAudio implements MeasurementRunner.AudioIo, AutoCloseable {
                 block[i + 2] = (byte) b;
                 block[i + 3] = (byte) (b >> 8);
             }
-            if (track.write(block, 0, block.length) < 0) return;
+            try {
+                if (!playing && prefill-- <= 0) { track.play(); playing = true; }
+                if (track.write(block, 0, block.length) < 0) return;
+            } catch (IllegalStateException e) {
+                return; // gerade beendet
+            }
         }
     }
 

@@ -31,7 +31,8 @@ Läuft ab Android 8, ohne Internet, Konto oder Anlernphase. Tonaufnahmen werden 
 
 Das Testsignal ist periodisches rosa Rauschen. Die App misst Umgebung, beide Kanäle, links, rechts und zur Kontrolle
 noch einmal beide, wertet in Terzbändern aus und sucht die Reglerstufen mit der kleinsten Abweichung vom Zielklang.
-Bei zu viel Lärm, Übersteuerung, verstellter Lautstärke oder aktivem Rauschfilter bricht sie ab.
+Ausgewertet wird nur die Klangform: Pegelschwankungen, etwa weil das Radio nachregelt, werden herausgerechnet, gestörte
+Abschnitte wiederholt. Bei zu viel Lärm, Übersteuerung, langen Aussetzern oder verändertem Klang bricht sie ab.
 
 ```
 gradle :core:test -PcoreOnly     # Tests ohne Android-SDK

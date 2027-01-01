@@ -6,7 +6,7 @@ import java.util.Random;
 
 /** Auto + Radio-EQ + Handymikrofon: Verzoegerung, Taktabweichung, Raumklang, Umgebungsgeraeusch, Stoerfaelle. */
 final class CarSimulator implements MeasurementRunner.AudioIo {
-    enum Fault { NONE, NOISE_SUPPRESSION, VOLUME_JUMP, HORN, DISCONNECTED }
+    enum Fault { NONE, NOISE_SUPPRESSION, VOLUME_JUMP, HORN, RADIO_FADES_IN, MIC_AGC, DROPOUTS, EQ_CHANGED, DISCONNECTED }
 
     final Random rnd;
     final double[][] peaks; // {f, q, db}
@@ -25,6 +25,8 @@ final class CarSimulator implements MeasurementRunner.AudioIo {
     private final double[] ringL = new double[4096], ringR = new double[4096], echo = new double[4096];
     private final List<long[]> commands = new ArrayList<>();
     private long t;
+    private double fade = 1, agc = 1, agcPower;
+    private int quiet;
     private double brown, ns = 1, slow, floor;
     private MeasurementRunner.Output out = MeasurementRunner.Output.SILENCE;
 
@@ -71,7 +73,10 @@ final class CarSimulator implements MeasurementRunner.AudioIo {
         t = 0;
     }
 
+    final List<MeasurementRunner.Output> played = new ArrayList<>();
+
     @Override public void play(MeasurementRunner.Output o) {
+        played.add(o);
         commands.add(new long[] {t + (long) (latency * 48000), o.ordinal()});
     }
 
@@ -90,6 +95,20 @@ final class CarSimulator implements MeasurementRunner.AudioIo {
             double l = out == MeasurementRunner.Output.BOTH || out == MeasurementRunner.Output.LEFT ? s * v : 0;
             double r = out == MeasurementRunner.Output.BOTH || out == MeasurementRunner.Output.RIGHT ? s * v * rightGain : 0;
             if (mono) l = r = (l + r) / 2;
+            if (fault == Fault.RADIO_FADES_IN) {
+                // Radio schaltet bei Stille stumm und regelt danach ueber viele Sekunden wieder hoch
+                quiet = l == 0 && r == 0 ? quiet + 1 : 0;
+                if (quiet > 48000) fade = 0.5;
+                fade += (1 - fade) / (48000 * 8);
+                l *= fade;
+                r *= fade;
+            }
+            // Bluetooth-Aussetzer: alle 9 s fehlen 0,3 s
+            if (fault == Fault.DROPOUTS && t % (48000 * 9) < 14400) l = r = 0;
+            if (fault == Fault.EQ_CHANGED && t == 48000L * jumpAt) {
+                chainL.add(Biquad.lowShelf(900, 9));
+                chainR.add(Biquad.lowShelf(900, 9));
+            }
             for (Biquad b : chainL) l = b.next(l);
             for (Biquad b : chainR) r = b.next(r);
             int m = (int) (t & 4095);
@@ -107,6 +126,12 @@ final class CarSimulator implements MeasurementRunner.AudioIo {
                 floor += (slow - floor) / (slow < floor ? 4800 : 48000);
                 ns += ((slow > 3 * floor ? 1 : 0.25) - ns) / 2400;
                 y *= ns;
+            }
+            if (fault == Fault.MIC_AGC) {
+                agcPower += (y * y - agcPower) / 4800;
+                double want = Math.min(3, 0.05 / Math.sqrt(agcPower + 1e-9));
+                agc += (want - agc) / (48000 * (want < agc ? 0.3 : 6));
+                y *= agc;
             }
             y = Math.max(-1, Math.min(1, y * micGain));
             x[i] = (float) (Math.round(y * 32767) / 32767.0);

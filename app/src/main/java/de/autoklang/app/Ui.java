@@ -25,8 +25,6 @@ final class Ui {
         dp = c.getResources().getDisplayMetrics().density;
     }
 
-    static String signed(int v) { return v > 0 ? "+" + v : v < 0 ? "−" + -v : "0"; }
-
     int px(float v) { return Math.round(v * dp); }
 
     LinearLayout column() {

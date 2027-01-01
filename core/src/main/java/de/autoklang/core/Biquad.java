@@ -2,6 +2,7 @@ package de.autoklang.core;
 
 /** Standard-EQ-Filter (RBJ Audio EQ Cookbook) bei 48 kHz. */
 final class Biquad {
+    static final int RATE = 48000;
     private final double b0, b1, b2, a1, a2;
     private double x1, x2, y1, y2;
 
@@ -14,7 +15,6 @@ final class Biquad {
         return new Biquad(1 + al * a, -2 * c, 1 - al * a, 1 + al / a, -2 * c, 1 - al / a);
     }
 
-    static Biquad lowShelf(double f, double db) { return shelf(f, db, 1); }
     static Biquad highShelf(double f, double db) { return shelf(f, db, -1); }
 
     private static Biquad shelf(double f, double db, int s) {
@@ -29,7 +29,7 @@ final class Biquad {
         return new Biquad((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + al, -2 * c, 1 - al);
     }
 
-    private static double w(double f) { return 2 * Math.PI * Math.min(f, 21000) / TestSignal.RATE; }
+    private static double w(double f) { return 2 * Math.PI * Math.min(f, 21000) / RATE; }
 
     double db(double f) {
         double w = w(f), c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);

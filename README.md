@@ -1,7 +1,7 @@
 # AutoKlang
 
-Android-App, die den Klang im Auto misst und sagt, wie der Equalizer im Radio einzustellen ist.
-Läuft ab Android 8, ohne Internet, Konto oder Anlernphase. Tonaufnahmen werden nicht gespeichert.
+Android-App, die per Hörtest die passende Equalizer-Einstellung für einen Tesla findet.
+Läuft ab Android 8, ohne Internet, Konto oder Mikrofon.
 
 ## Installieren
 
@@ -11,30 +11,38 @@ Läuft ab Android 8, ohne Internet, Konto oder Anlernphase. Tonaufnahmen werden 
 
 ## Benutzen
 
-1. Handy mit dem Auto verbinden (Bluetooth, Kabel oder Android Auto). Motor und Lüftung aus, Fenster zu.
-2. Tesla ist voreingestellt und zeigt die Werte in dB wie im Auto. Bei anderen Autos in der App eintragen, welche Regler das Radio hat und wie weit sie gehen (z. B. −6 bis +6).
-3. Im Radio alle Regler auf 0, Loudness und Raumklang aus. Klangeffekte am Handy aus.
-4. Handy auf Kopfhöhe an den Fahrersitz, Mikrofon frei. „Messung starten“ und den Anweisungen folgen.
-5. Angezeigte Werte am Radio einstellen. Freiwillig: nachmessen, dann bessert die App nach.
+1. Parken, Handy per Bluetooth mit dem Tesla verbinden und dort Bluetooth als Quelle wählen.
+2. In der App prüfen, ob die bisherigen Reglerwerte stimmen. Danach im Tesla alle Regler auf 0 stellen.
+3. „Hörtest starten“: 16-mal A und B anhören und antippen, was besser klingt.
+4. Die angezeigten Werte im Tesla unter Klang einstellen.
+
+Im letzten Vergleich treten die alte und die neue Einstellung gegeneinander an, ohne dass man weiß, welche welche ist.
+Gewinnt die neue nicht, bleibt es bei den alten Werten.
 
 ## Grenzen
 
-- Unter etwa 50 Hz und über 12 kHz sind Handymikrofone ungenau. Dort empfiehlt die App nur vorsichtige Änderungen.
-- Die App kann das Radio nicht selbst verstellen, die Werte müssen von Hand übertragen werden.
-- Wie viel dB eine Reglerstufe bewirkt, verraten Autoradios nicht. Die App nimmt zuerst einen üblichen Wert an
-  und berechnet den echten beim Nachmessen.
+- Die App kann den Tesla nicht selbst verstellen, die Werte müssen von Hand übertragen werden.
+- Tesla veröffentlicht nicht, wie die fünf Regler genau arbeiten. Die App bildet sie nach einer
+  [Messung am Model 3](https://teslamotorsclub.com/tmc/threads/2024-tesla-model3-long-range-sound-system-measurement.328826/) nach.
 
 ## Technik
 
-- `core/`: Testsignal, Messablauf, Analyse und Equalizer-Berechnung in reinem Java, mit Fahrzeugsimulator als Test.
-- `app/`: Android-Oberfläche und Audio, ohne Fremdbibliotheken.
+- `core/`: Nachbildung des Equalizers, Lautheitsangleich und Auswertung der Antworten in reinem Java.
+- `app/`: Android-Oberfläche und Wiedergabe, ohne Fremdbibliotheken.
 
-Das Testsignal ist periodisches rosa Rauschen. Die App misst Umgebung, beide Kanäle, links, rechts und zur Kontrolle
-noch einmal beide, wertet in Terzbändern aus und sucht die Reglerstufen mit der kleinsten Abweichung vom Zielklang.
-Ausgewertet wird nur die Klangform: Pegelschwankungen, etwa weil das Radio nachregelt, werden herausgerechnet, gestörte
-Abschnitte wiederholt. Bei zu viel Lärm, Übersteuerung, langen Aussetzern oder verändertem Klang bricht sie ab.
+Nach jeder Antwort schätzt die App neu, wo die Lieblingseinstellung liegt, und fragt dort weiter, wo sie am unsichersten
+ist. A und B sind immer gleich laut, sonst gewinnt meist die lautere Seite.
 
 ```
 gradle :core:test -PcoreOnly     # Tests ohne Android-SDK
 gradle :app:assembleRelease      # APK, signiert, wenn keystore.properties vorhanden ist
 ```
+
+## Musik
+
+Ausschnitte von je 20 Sekunden in `app/src/main/assets`, zu Schleifen geschnitten (PCM, 48 kHz, 16 Bit, stereo):
+
+- `1.pcm`: [Let's Go Fishin'](https://freemusicarchive.org/music/Karissa_Hobbs/Age_of_Flowers/09_Lets_Go_Fishin/) von
+  Karissa Hobbs, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/); der Ausschnitt steht unter derselben Lizenz
+- `2.pcm`: Dancing Fool von Loyalty Freak Music, CC0
+- `3.pcm`: Back In The 80s von HoliznaCC0, CC0
